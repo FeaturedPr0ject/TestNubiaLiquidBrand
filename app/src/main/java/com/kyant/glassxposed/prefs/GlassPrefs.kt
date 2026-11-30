@@ -36,8 +36,6 @@ object GlassPrefs {
         synchronized(this) {
             xPrefs?.let { return it }
             val created = XSharedPreferences(MODULE_PACKAGE, PREFS_NAME)
-            @Suppress("DEPRECATION")
-            created.makeWorldReadable()
             xPrefs = created
             return created
         }
@@ -46,10 +44,6 @@ object GlassPrefs {
     fun read(): SharedPreferences? {
         return try {
             val prefs = instance()
-            if (!prefs.file.canRead()) {
-                XposedBridge.log("GlassXposed: settings file is not readable yet")
-                return null
-            }
             prefs.reload()
             prefs
         } catch (t: Throwable) {
