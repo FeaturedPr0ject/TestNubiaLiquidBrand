@@ -16,11 +16,29 @@ boot, init_boot, framework files, or the ROM.
 
 ## Important compatibility status
 
-The original hook names were verified against crDroid Android 15, not the
-stock nubia SystemUI. This branch adds Android 14 class-name fallbacks and
-logs the class selected for each target, but the exact MyOS 14 view mapping
-is still unverified until the stock APK at
-/system_ext/priv-app/SystemUI_MFV_abroad/SystemUI_MFV_abroad.apk is inspected.
+The uploaded stock MyOS 14 SystemUI APK has now been inspected (SHA-256:
+cb794a652ca8c5a9ebd805748d96bd8fedc1f36b3b2dbee999b4f47d298b7240).
+The DEX contains the following device-vendor view classes:
+
+- com.zte.mifavor.qs.MfvQSContainerImpl (FrameLayout)
+- com.zte.mifavor.qs.MfvQSPanel (LinearLayout)
+- com.zte.mifavor.qs.MfvQuickQSPanel (extends MfvQSPanel)
+- com.zte.controlcenter.view.ControlCenterPanelView (LinearLayout)
+- com.zte.mifavor.views.VolumeDialogBackView (ConstraintLayout)
+- com.zte.controlcenter.policy.MfvNotificationPanelViewController
+  (extends the AOSP NotificationPanelViewController)
+- com.android.systemui.statusbar.phone.PhoneStatusBarView (FrameLayout)
+- com.android.systemui.shade.NotificationPanelView (FrameLayout)
+- com.android.systemui.navigationbar.NavigationBarView (FrameLayout)
+- com.android.keyguard.KeyguardStatusView (GridLayout)
+
+The com.zte.adapt.* classes named *Adapt are ClassAdaptor wrappers,
+not Android Views, so they must not be treated as view targets.
+
+Hooks now prefer the MyOS-specific QS container and volume background view,
+while retaining verified Android 14 AOSP shade/status/navigation/keyguard
+views. This confirms class existence and superclass types from DEX; it does
+not yet prove that every candidate is the ideal visual backdrop at runtime.
 
 The module uses Android RenderEffect and AGSL RuntimeShader (API 33+).
 This makes the rendering APIs available on Android 14, but does not prove
@@ -80,7 +98,9 @@ See NOTICE.md for third-party attribution and licenses.
 
 ## Remaining device-specific work
 
-The MyOS SystemUI APK must be decoded and its DEX/resource IDs inspected to
-replace generic AOSP class guesses with exact nubia view classes. Until then,
-this branch is a guarded compatibility baseline, not a claim of fully working
-Liquid Glass on P606F17.
+The DEX class map has been updated from the uploaded APK. Resource-table
+entry names include zte_qs_background_primary, zte_qs_tile_corner_radius,
+statusbar_bg, notification_panel, and volume_dialog_background_color.
+The resource table has not yet been decoded into numeric IDs or mapped to
+specific runtime view instances. Runtime view-tree validation and a successful
+device build/test are still required before calling the effect fully working.
