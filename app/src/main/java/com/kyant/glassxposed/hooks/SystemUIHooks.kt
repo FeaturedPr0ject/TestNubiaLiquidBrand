@@ -1,6 +1,5 @@
 package com.kyant.glassxposed.hooks
 
-import android.app.Dialog
 import android.content.SharedPreferences
 import android.graphics.Color
 import android.os.Build
@@ -24,22 +23,24 @@ object SystemUIHooks {
         "com.android.systemui.statusbar.phone.PhoneStatusBarView"
     )
     private val shadeClasses = listOf(
-        "com.android.systemui.shade.NotificationPanelView",
-        "com.android.systemui.statusbar.phone.NotificationPanelView"
+        "com.android.systemui.shade.NotificationPanelView"
     )
     private val navBarClasses = listOf(
         "com.android.systemui.navigationbar.NavigationBarView",
         "com.android.systemui.navigationbar.views.NavigationBarView"
     )
     private val qsPanelClasses = listOf(
+        "com.zte.mifavor.qs.MfvQSContainerImpl",
+        "com.zte.mifavor.qs.MfvQSPanel",
+        "com.zte.mifavor.qs.MfvQuickQSPanel",
         "com.android.systemui.qs.QSPanel"
     )
     private val lockscreenClasses = listOf(
         "com.android.keyguard.KeyguardStatusView",
         "com.android.systemui.statusbar.phone.KeyguardStatusView"
     )
-    private val volumeDialogClasses = listOf(
-        "com.android.systemui.volume.VolumeDialogImpl\$CustomDialog"
+    private val volumeDialogViewClasses = listOf(
+        "com.zte.mifavor.views.VolumeDialogBackView"
     )
 
     private val stateLock = Any()
@@ -71,7 +72,8 @@ object SystemUIHooks {
             { GlassPrefs.isEnabledQsPanel(it) }, 24f)
         hookViewClass(lpparam, lockscreenClasses, "lockscreen",
             { GlassPrefs.isEnabledLockscreen(it) }, 0f)
-        hookVolumeDialog(lpparam)
+        hookViewClass(lpparam, volumeDialogViewClasses, "volume_dialog",
+            { GlassPrefs.isEnabledVolumeDialog(it) }, 20f)
     }
 
     private fun hookViewClass(
@@ -121,37 +123,6 @@ object SystemUIHooks {
             )
         } catch (t: Throwable) {
             XposedBridge.log("GlassXposed: failed mapping $targetTag to ${clazz.name}: $t")
-        }
-    }
-
-    private fun hookVolumeDialog(lpparam: XC_LoadPackage.LoadPackageParam) {
-        val clazz = volumeDialogClasses.firstNotNullOfOrNull { name ->
-            XposedHelpers.findClassIfExists(name, lpparam.classLoader)
-        } ?: run {
-            XposedBridge.log("GlassXposed: no matching volume dialog class")
-            return
-        }
-
-        try {
-            XposedHelpers.findAndHookMethod(
-                clazz,
-                "onStart",
-                object : XC_MethodHook() {
-                    override fun afterHookedMethod(param: MethodHookParam) {
-                        val dialog = param.thisObject as? Dialog ?: return
-                        val decorView = dialog.window?.decorView ?: return
-                        registerAttachListener(
-                            decorView,
-                            "volume_dialog",
-                            { GlassPrefs.isEnabledVolumeDialog(it) },
-                            20f
-                        )
-                    }
-                }
-            )
-            XposedBridge.log("GlassXposed: volume dialog mapped to ${clazz.name}")
-        } catch (t: Throwable) {
-            XposedBridge.log("GlassXposed: volume dialog hook unavailable: $t")
         }
     }
 
