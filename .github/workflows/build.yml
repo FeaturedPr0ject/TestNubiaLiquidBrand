@@ -1,15 +1,15 @@
-name: Build APK
+name: Build P606F17 Android 14 APK
 
 on:
   push:
-    branches: [ "**" ]
+    branches: ["**"]
   pull_request:
-    branches: [ "**" ]
+    branches: ["**"]
   workflow_dispatch: {}
 
 jobs:
   build:
-    name: Assemble app APK
+    name: Build Android 14 LSPosed APK
     runs-on: ubuntu-latest
 
     steps:
@@ -28,11 +28,10 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Install required Android SDK packages
+      - name: Install Android SDK
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
-            "platforms;android-35" "platforms;android-36" \
-            "build-tools;35.0.0" "build-tools;36.0.0" "platform-tools" > /dev/null
+            "platforms;android-35" "build-tools;35.0.0" "platform-tools" > /dev/null
 
       - name: Make gradlew executable
         run: chmod +x ./gradlew
@@ -40,12 +39,12 @@ jobs:
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug --stacktrace
 
-      - name: Build unsigned release APK
+      - name: Build release APK
         run: ./gradlew :app:assembleRelease --stacktrace
 
       - name: Upload APKs
         uses: actions/upload-artifact@v4
         with:
-          name: LiquidGlassXposed
+          name: LiquidGlass-P606F17-Android14
           path: app/build/outputs/apk/**/*.apk
           if-no-files-found: error
