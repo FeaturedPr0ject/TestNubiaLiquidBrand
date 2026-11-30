@@ -7,9 +7,6 @@
         android:label="Liquid Glass"
         android:theme="@android:style/Theme.Material.Light">
 
-        <!-- Single launcher activity: settings UI + module status. Xposed
-             never injects into this app's own process, only into whatever
-             this module's LSPosed scope is set to (System UI). -->
         <activity
             android:name=".settings.MainActivity"
             android:exported="true"
@@ -25,16 +22,10 @@
             android:value="true" />
         <meta-data
             android:name="xposeddescription"
-            android:value="Liquid Glass effect for SystemUI (status bar / shade / QS / nav bar / lock screen / volume dialog)" />
+            android:value="Liquid Glass for nubia P606F17 MyOS 14 SystemUI" />
         <meta-data
             android:name="xposedminversion"
-            android:value="93" />
-        <!-- Tells LSPosed to keep our SharedPreferences file readable from
-             the hooked process (com.android.systemui) — see prefs/GlassPrefs.kt
-             and settings/SettingsRepository.kt. -->
-        <meta-data
-            android:name="xposedsharedprefs"
-            android:value="true" />
+            android:value="82" />
     </application>
 
 </manifest>
