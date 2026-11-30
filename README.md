@@ -1,119 +1,86 @@
-# Liquid Glass for LSPosed
+# Liquid Glass for nubia P606F17
 
-One app, `app/` — both the LSPosed/Xposed module (hooks `com.android.systemui`)
-and its own settings UI (Compose), merged into a single APK. LSPosed never
-injects into an app's own process, only into whatever packages you add to
-its scope (normally just "System UI"), so one APK can safely be both the
-hook and the settings screen for that hook.
+A device-targeted LSPosed build of LiquidGlassXposed for:
 
-It attaches a real `android.graphics.RenderEffect` chain — blur, then an
-AGSL refraction shader ported from **Kyant0/AndroidLiquidGlass**, then an
-optional grain+tint post-process shader ported from **chrisbanes/haze** —
-to the status bar, notification shade, QS panel, lock screen, volume
-dialog, and nav bar Views. It also has an experimental, opt-in, coarse
-whole-window blur for arbitrary third-party apps (see "How far 'whole
-phone theming' actually goes" below).
+- Device: nubia P606F17 / Z2458
+- ROM: stock MyOS 14
+- Android: 14 / API 34
+- Build: UP1A.231005.007 / 20250611.234510
+- Architecture: arm64-v8a
+- Root: KernelSU
+- Xposed: LSPosed Zygisk
 
-## What was fixed (from the crDroid 15 diagnostic log + a real SystemUI.apk dump)
+This branch is restricted to com.android.systemui and checks Build.DEVICE
+equals P606F17 plus Android API 34 before installing hooks. It does not modify
+boot, init_boot, framework files, or the ROM.
 
-The class names below were checked directly against an actual device
-`SystemUI.apk` (crDroid 15 / Android 15 QPR), not guessed:
+## Important compatibility status
 
-1. **`NavigationBarView` — `ClassNotFoundException`.** It moved package on
-   this build: it's `com.android.systemui.navigationbar.views.NavigationBarView`
-   now (extra `views` segment), not `com.android.systemui.navigationbar.NavigationBarView`.
-   Fixed in `SystemUIHooks.kt`.
+The original hook names were verified against crDroid Android 15, not the
+stock nubia SystemUI. This branch adds Android 14 class-name fallbacks and
+logs the class selected for each target, but the exact MyOS 14 view mapping
+is still unverified until the stock APK at
+/system_ext/priv-app/SystemUI_MFV_abroad/SystemUI_MFV_abroad.apk is inspected.
 
-2. **`NotificationPanelView`, `QSPanel`, `KeyguardStatusView`,
-   `VolumeDialogImpl$CustomDialog` — all `NoSuchMethodError` on
-   `onAttachedToWindow`.** These classes were found fine — the problem was
-   that most of them don't override `onAttachedToWindow()` on this SystemUI
-   build (only `PhoneStatusBarView` and `NavigationBarView` do, which is
-   exactly why those were the only two that ever worked). Some override
-   `onFinishInflate` instead; `NotificationPanelView` barely overrides
-   anything since its logic now lives in a separate `*Controller` class.
-   Fixed by no longer depending on any specific lifecycle method: every
-   View target now has ALL of its constructors hooked (constructors always
-   exist), and once an instance exists we register a plain
-   `View.addOnAttachStateChangeListener` — a stable public API implemented
-   by `View` itself regardless of what the subclass overrides. The volume
-   dialog (a `Dialog`, not a `View`) hooks `onStart()` instead, which IS
-   declared directly on `CustomDialog`, and reaches its decor view from
-   there.
+The module uses Android RenderEffect and AGSL RuntimeShader (API 33+).
+This makes the rendering APIs available on Android 14, but does not prove
+that a particular MyOS SystemUI view is a suitable glass backdrop.
 
-3. **~173 repeats of `SecurityException: MODE_WORLD_READABLE no longer
-   supported`.** `Context.getSharedPreferences(name, MODE_WORLD_READABLE)`
-   has thrown that unconditionally since Android 7 — LSPosed or not, that
-   flag is simply gone from the framework. The actually-supported bridge
-   (per [LSPosed's own docs](https://github.com/LSPosed/LSPosed/wiki/New-XSharedPreferences))
-   is: the settings UI writes with plain `MODE_PRIVATE`
-   (`settings/SettingsRepository.kt`), and the hook reads with
-   `XSharedPreferences` (`prefs/GlassPrefs.kt`), which reads the prefs XML
-   straight off disk instead of going through `ContextImpl`'s permission
-   checks. The `xposedsharedprefs` manifest meta-data (already present) is
-   what makes LSPosed keep that file readable at the filesystem level.
+## Safety and performance
 
-4. **Settings UI: text hidden under the status bar / nav bar.** `targetSdk
-   35` enforces edge-to-edge by default, so without explicit inset handling
-   content draws underneath the system bars instead of being padded clear
-   of them. Fixed in `settings/MainActivity.kt` with `enableEdgeToEdge()`
-   plus `Modifier.windowInsetsPadding(WindowInsets.safeDrawing)` on the
-   scrolling content.
+- Every SystemUI effect is OFF by default.
+- Only add com.android.systemui to the LSPosed scope.
+- Other app hooks are not installed by the entry point.
+- Large views above 2.2 million pixels are skipped to reduce GPU pressure.
+- Effects are cleared when a hooked view detaches or its setting is disabled
+  and the view lays out again.
+- Layout listeners are registered once per view; shader effects are rebuilt
+  only when the view size or effect settings change.
+- The lockscreen effect remains OFF by default because stock MyOS already
+  provides lockscreen blur.
 
-5. **Two separate apps (`module` + `companion`) with duplicated prefs key
-   strings** that could silently drift apart. Merged into one `app` module;
-   the settings UI now references `GlassPrefs`'s key constants directly
-   instead of keeping its own copies.
-
-## Where each piece came from
-
-| File | Ported from | What it adds |
-|---|---|---|
-| `shader/GlassShaders.kt` | Kyant0/AndroidLiquidGlass, `backdrop/.../internal/Shaders.kt` | Rounded-rect refraction (+ optional chromatic dispersion) — the "liquid" bending look |
-| `shader/NoiseTintShader.kt` + `res/drawable-nodpi/glass_noise.webp` | chrisbanes/haze, `haze-blur/.../BlurRenderEffect.android.kt` | Grain + tint post-process — this is what makes blur read as "frosted glass material" instead of a flat blurred screenshot |
-| `shader/GlassEffectFactory.kt` | New, chains the two above with plain `RenderEffect.createBlurEffect` | The actual pipeline: blur → refraction → grain/tint, bindable to any View |
-
-Both source libraries are Apache-2.0; both are Compose-only in their original
-form, which is why the shader files don't import Compose — everything is
-re-expressed against plain `android.graphics.RuntimeShader`/`RenderEffect`
-so it can bind to SystemUI's real (non-Compose) Views from a hook.
-
-## How far "whole phone theming" actually goes
-
-1. **SystemUI surfaces (`SystemUIHooks.kt`)** — status bar, shade, QS panel,
-   lock screen, volume dialog, nav bar. Verified against a real device dump;
-   applies the *full* glass pipeline (refraction, dispersion, grain)
-   because we're targeting specific background/container views, not text.
-2. **Launcher** — same idea is possible (dock, search bar, widget
-   backgrounds) if you say which launcher you run, so its real class names
-   can be looked up — not included yet.
-3. **Arbitrary third-party apps (`OtherAppsHooks.kt`)** — there's no shared
-   class across apps you don't control the source of, so the only generic
-   hook available is "blur this app's entire decorView", text included.
-   Opt-in per package, off by default.
+Applying RenderEffect to a whole panel can blur its text and icons as well as
+its background. True backdrop glass requires mapping the correct background
+container from the actual MyOS SystemUI APK. Do not enable Shade or QS until
+that mapping is checked.
 
 ## Build
 
-1. Open the `LiquidGlassXposed/` folder in Android Studio (needs network
-   access to Google's Maven repo, Maven Central, and `https://api.xposed.info/`
-   — already configured in `settings.gradle.kts`).
-2. Build > Build APK, or Run with `app` as the run configuration.
+Open this repository in Android Studio with JDK 17, or run:
 
-## Install & test
+    ./gradlew :app:assembleDebug
 
-1. Install the APK, enable it in LSPosed Manager, set its scope to include
-   **System UI**.
-2. Reboot (SystemUI hooks need a fresh process — restarting SystemUI from
-   Magisk/LSPosed Manager may also work).
-3. Launch "Liquid Glass" from your app drawer to adjust sliders/toggles.
-4. Check LSPosed Manager's log viewer for `GlassXposed:` lines to see which
-   hooks landed and which failed — each one still logs independently and
-   never crashes SystemUI on failure.
+The APK is generated at:
 
-## Known risk
+    app/build/outputs/apk/debug/app-debug.apk
 
-Hooking SystemUI wrong can crash it and put you in a boot loop of restarts.
-Test with the module scoped ONLY to System UI (not system-wide), keep
-Magisk/LSPosed's safe-mode escape hatch in mind (per LSPosed docs: boot loop
-→ hold volume down during boot to enter LSPosed safe mode and disable
-modules), and don't test this on a device you can't easily recover.
+GitHub Actions builds debug and release APK artifacts on each push.
+
+## LSPosed setup
+
+1. Install the debug APK.
+2. Enable the module in LSPosed.
+3. Set scope to System UI only (com.android.systemui).
+4. Leave every target disabled for the first boot.
+5. Inspect LSPosed logs for GlassXposed lines and confirm which MyOS classes
+   were found before enabling any effect.
+6. Enable one small target at a time. Restart System UI after changing scope
+   or installing a new APK.
+
+## Liquid Glass pipeline
+
+The effect pipeline uses:
+
+1. RenderEffect blur
+2. AGSL rounded-rectangle refraction and optional chromatic dispersion
+3. Optional grain and tint
+
+Shader source is ported from Kyant0/AndroidLiquidGlass and chrisbanes/haze.
+See NOTICE.md for third-party attribution and licenses.
+
+## Remaining device-specific work
+
+The MyOS SystemUI APK must be decoded and its DEX/resource IDs inspected to
+replace generic AOSP class guesses with exact nubia view classes. Until then,
+this branch is a guarded compatibility baseline, not a claim of fully working
+Liquid Glass on P606F17.
