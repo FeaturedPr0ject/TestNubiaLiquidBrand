@@ -102,5 +102,6 @@ The DEX class map has been updated from the uploaded APK. Resource-table
 entry names include zte_qs_background_primary, zte_qs_tile_corner_radius,
 statusbar_bg, notification_panel, and volume_dialog_background_color.
 The resource table has not yet been decoded into numeric IDs or mapped to
-specific runtime view instances. Runtime view-tree validation and a successful
-device build/test are still required before calling the effect fully working.
+specific runtime view instances. See [the full APK analysis](docs/MYOS14_SYSTEMUI_ANALYSIS.md).
+Runtime view-tree validation and a successful device build/test are still
+required before calling the effect fully working.
