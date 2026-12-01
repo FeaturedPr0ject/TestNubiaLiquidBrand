@@ -1,11 +1,10 @@
 package com.kyant.glassxposed.hooks
 
 import android.content.SharedPreferences
-import android.graphics.Color
 import android.os.Build
+import android.view.LayoutInflater
 import android.view.View
 import com.kyant.glassxposed.prefs.GlassPrefs
-import com.kyant.glassxposed.shader.GlassEffectFactory
 import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
@@ -17,7 +16,6 @@ object SystemUIHooks {
     private const val SYSTEMUI_PACKAGE = "com.android.systemui"
     private const val TARGET_DEVICE = "P606F17"
     private const val TARGET_SDK = 34
-    private const val MAX_EFFECT_AREA_PX = 2_200_000f
     private const val QS_CONTAINER_CLASS = "com.zte.mifavor.qs.MfvQSContainerImpl"
 
     private val statusBarClasses = listOf(
@@ -41,7 +39,7 @@ object SystemUIHooks {
     private val stateLock = Any()
     private val attachRegistered = WeakHashMap<View, Boolean>()
     private val layoutListeners = WeakHashMap<View, View.OnLayoutChangeListener>()
-    private val appliedParams = WeakHashMap<View, GlassEffectFactory.GlassParams>()
+    private val skippedEffectLogs = WeakHashMap<View, Boolean>()
 
     fun install(lpparam: XC_LoadPackage.LoadPackageParam) {
         if (lpparam.packageName != SYSTEMUI_PACKAGE) return
@@ -78,43 +76,42 @@ object SystemUIHooks {
         }
 
         try {
-            XposedHelpers.findAndHookMethod(clazz, "addQSContent", object : XC_MethodHook() {
-                override fun afterHookedMethod(param: MethodHookParam) {
-                    val container = param.thisObject as? View ?: return
-                    val backgroundId = container.resources.getIdentifier(
-                        "quick_settings_background", "id", SYSTEMUI_PACKAGE
-                    )
-                    if (backgroundId == 0) {
-                        XposedBridge.log("GlassXposed: quick_settings_background resource ID missing")
-                        return
-                    }
+            XposedHelpers.findAndHookMethod(
+                clazz,
+                "addQSContent",
+                LayoutInflater::class.java,
+                object : XC_MethodHook() {
+                    override fun afterHookedMethod(param: MethodHookParam) {
+                        val container = param.thisObject as? View ?: return
+                        val backgroundId = container.resources.getIdentifier(
+                            "quick_settings_background", "id", SYSTEMUI_PACKAGE
+                        )
+                        if (backgroundId == 0) {
+                            XposedBridge.log(
+                                "GlassXposed: QS addQSContent invoked; quick_settings_background ID missing"
+                            )
+                            return
+                        }
 
-                    val backgroundView = container.findViewById<View>(backgroundId)
-                    if (backgroundView == null) {
-                        XposedBridge.log("GlassXposed: quick_settings_background View missing")
-                        return
-                    }
+                        val backgroundView = container.findViewById<View>(backgroundId)
+                        if (backgroundView == null) {
+                            XposedBridge.log(
+                                "GlassXposed: QS addQSContent invoked; background View not found"
+                            )
+                            return
+                        }
 
-                    WindowBlurDiagnostics.inspectWhenAttached(backgroundView)
-
-                    val prefs = GlassPrefs.read()
-                    val drawable = backgroundView.background?.mutate()
-                    if (drawable == null) {
-                        XposedBridge.log("GlassXposed: QS background drawable missing")
-                        return
+                        WindowBlurDiagnostics.inspectWhenAttached(backgroundView)
+                        XposedBridge.log(
+                            "GlassXposed: QS addQSContent invoked; isolated background found " +
+                                "(${backgroundView.javaClass.name}), size=${backgroundView.width}x${backgroundView.height}"
+                        )
                     }
-
-                    val alpha = if (GlassPrefs.isEnabledQsPanel(prefs)) {
-                        (255 - GlassPrefs.tintAlpha(prefs).toInt().coerceIn(0, 255))
-                    } else {
-                        255
-                    }
-                    drawable.alpha = alpha
-                    backgroundView.background = drawable
-                    XposedBridge.log("GlassXposed: QS background isolated; drawable alpha=$alpha")
                 }
-            })
-            XposedBridge.log("GlassXposed: QS background hook mapped to ${clazz.name}.addQSContent")
+            )
+            XposedBridge.log(
+                "GlassXposed: QS background hook mapped to ${clazz.name}.addQSContent(LayoutInflater)"
+            )
         } catch (t: Throwable) {
             XposedBridge.log("GlassXposed: QS background hook failed: $t")
         }
@@ -227,41 +224,18 @@ object SystemUIHooks {
                 return
             }
 
-            val width = view.width.toFloat()
-            val height = view.height.toFloat()
-            if (width <= 0f || height <= 0f || width * height > MAX_EFFECT_AREA_PX) {
-                clearEffect(view)
-                return
-            }
-
-            val tintAlpha = GlassPrefs.tintAlpha(prefs).toInt().coerceIn(0, 255)
-            val params = GlassEffectFactory.GlassParams(
-                widthPx = width,
-                heightPx = height,
-                cornerRadiusPx = cornerRadiusPx,
-                blurRadiusPx = GlassPrefs.blurRadius(prefs),
-                refractionHeightPx = GlassPrefs.refractionHeight(prefs),
-                refractionAmountPx = GlassPrefs.refractionAmount(prefs),
-                depthEffect = GlassPrefs.depthEffect(prefs),
-                chromaticAberration = GlassPrefs.chromaticAberration(prefs),
-                useDispersion = GlassPrefs.useDispersion(prefs),
-                useNoiseTint = GlassPrefs.useNoiseTint(prefs),
-                noiseAlpha = GlassPrefs.noiseAlpha(prefs),
-                tintColor = Color.argb(tintAlpha, 255, 255, 255)
-            )
-
+            clearEffect(view)
             synchronized(stateLock) {
-                if (appliedParams[view] == params) return
-            }
-
-            val context = view.context.applicationContext ?: view.context
-            view.setRenderEffect(GlassEffectFactory.build(context, params))
-            synchronized(stateLock) {
-                appliedParams[view] = params
+                if (skippedEffectLogs.put(view, true) == null) {
+                    XposedBridge.log(
+                        "GlassXposed: $targetTag detected; whole-view RenderEffect skipped " +
+                            "to keep text and icons sharp. A dedicated background layer is required."
+                    )
+                }
             }
         } catch (t: Throwable) {
             clearEffect(view)
-            XposedBridge.log("GlassXposed: effect failed on $targetTag: $t")
+            XposedBridge.log("GlassXposed: safe effect check failed on $targetTag: $t")
         }
     }
 
@@ -271,7 +245,7 @@ object SystemUIHooks {
         } catch (_: Throwable) {
         }
         synchronized(stateLock) {
-            appliedParams.remove(view)
+            skippedEffectLogs.remove(view)
         }
     }
 }
