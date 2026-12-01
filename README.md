@@ -105,3 +105,21 @@ The resource table has not yet been decoded into numeric IDs or mapped to
 specific runtime view instances. See [the full APK analysis](docs/MYOS14_SYSTEMUI_ANALYSIS.md).
 Runtime view-tree validation and a successful device build/test are still
 required before calling the effect fully working.
+
+## Native Quick Settings blur preview (experimental)
+
+The current debug branch can optionally request Android's native blur-behind
+for the SystemUI shade window when **Quick settings panel** is enabled in the
+module settings. It uses the existing Blur radius value and restores the
+window's original blur flag/radius when the QS container detaches.
+
+Important: Android blur-behind affects content behind the whole SystemUI
+window, not only one Quick Settings card. The visible result depends on the
+window's transparent regions and MyOS surface composition. This preview does
+not yet apply the AGSL refraction shader to a confirmed isolated backdrop
+surface. Keep the option off if the result affects more of the screen than
+intended.
+
+The diagnostic hook now records the MyOS QS view hierarchy, candidate resource
+names, and candidate QS methods after layout changes. This is intentionally
+kept in the project to support the next device-specific mapping step.

@@ -84,6 +84,8 @@ object SystemUIHooks {
                 object : XC_MethodHook() {
                     override fun afterHookedMethod(param: MethodHookParam) {
                         val container = param.thisObject as? View ?: return
+                        QuickSettingsViewDiagnostics.watch(container)
+                        QuickSettingsWindowBlurController.watch(container)
                         val backgroundId = container.resources.getIdentifier(
                             "quick_settings_background", "id", SYSTEMUI_PACKAGE
                         )
