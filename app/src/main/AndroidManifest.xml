@@ -32,7 +32,10 @@
             android:value="Liquid Glass for nubia P606F17 MyOS 14 SystemUI" />
         <meta-data
             android:name="xposedminversion"
-            android:value="82" />
+            android:value="93" />
+        <meta-data
+            android:name="xposedsharedprefs"
+            android:value="true" />
     </application>
 
 </manifest>
