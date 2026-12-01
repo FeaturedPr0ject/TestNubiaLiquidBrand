@@ -95,6 +95,8 @@ object SystemUIHooks {
                         return
                     }
 
+                    WindowBlurDiagnostics.inspectWhenAttached(backgroundView)
+
                     val prefs = GlassPrefs.read()
                     val drawable = backgroundView.background?.mutate()
                     if (drawable == null) {
