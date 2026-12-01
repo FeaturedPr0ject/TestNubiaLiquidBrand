@@ -6,8 +6,9 @@ import com.kyant.glassxposed.prefs.GlassPrefs
 
 object SettingsRepository {
 
+    @Suppress("DEPRECATION")
     private fun prefs(context: Context): SharedPreferences =
-        context.getSharedPreferences(GlassPrefs.PREFS_NAME, Context.MODE_PRIVATE)
+        context.getSharedPreferences(GlassPrefs.PREFS_NAME, Context.MODE_WORLD_READABLE)
 
     data class Settings(
         val enabledStatusBar: Boolean = false,
