@@ -12,8 +12,8 @@ android {
         applicationId = "com.kyant.glassxposed"
         minSdk = 34
         targetSdk = 34
-        versionCode = 3
-        versionName = "0.3.0-p606f17"
+        versionCode = 4
+        versionName = "0.4.0-p606f17"
     }
 
     buildFeatures {
