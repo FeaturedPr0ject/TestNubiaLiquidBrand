@@ -55,6 +55,15 @@ object QuickSettingsWindowBlurController {
             val prefs = GlassPrefs.read()
             val enabled = GlassPrefs.isEnabledQsPanel(prefs)
             val radius = GlassPrefs.blurRadius(prefs).roundToInt().coerceIn(0, 80)
+            val keyPresent = try {
+                prefs?.contains(GlassPrefs.KEY_ENABLED_QS_PANEL) ?: false
+            } catch (_: Throwable) {
+                false
+            }
+            XposedBridge.log(
+                "GlassXposed: QS preference probe prefsAvailable=${prefs != null}, " +
+                    "keyPresent=$keyPresent, enabled=$enabled, radius=$radius"
+            )
 
             if (!enabled || radius <= 0) {
                 restore(root)
