@@ -18,6 +18,7 @@ object SystemUIHooks {
     private const val TARGET_DEVICE = "P606F17"
     private const val TARGET_SDK = 34
     private const val MAX_EFFECT_AREA_PX = 2_200_000f
+    private const val QS_CONTAINER_CLASS = "com.zte.mifavor.qs.MfvQSContainerImpl"
 
     private val statusBarClasses = listOf(
         "com.android.systemui.statusbar.phone.PhoneStatusBarView"
@@ -28,12 +29,6 @@ object SystemUIHooks {
     private val navBarClasses = listOf(
         "com.android.systemui.navigationbar.NavigationBarView",
         "com.android.systemui.navigationbar.views.NavigationBarView"
-    )
-    private val qsPanelClasses = listOf(
-        "com.zte.mifavor.qs.MfvQSContainerImpl",
-        "com.zte.mifavor.qs.MfvQSPanel",
-        "com.zte.mifavor.qs.MfvQuickQSPanel",
-        "com.android.systemui.qs.QSPanel"
     )
     private val lockscreenClasses = listOf(
         "com.android.keyguard.KeyguardStatusView",
@@ -68,12 +63,59 @@ object SystemUIHooks {
             { GlassPrefs.isEnabledShade(it) }, 28f)
         hookViewClass(lpparam, navBarClasses, "nav_bar",
             { GlassPrefs.isEnabledNavBar(it) }, 0f)
-        hookViewClass(lpparam, qsPanelClasses, "qs_panel",
-            { GlassPrefs.isEnabledQsPanel(it) }, 24f)
+        hookQuickSettingsBackground(lpparam)
         hookViewClass(lpparam, lockscreenClasses, "lockscreen",
             { GlassPrefs.isEnabledLockscreen(it) }, 0f)
         hookViewClass(lpparam, volumeDialogViewClasses, "volume_dialog",
             { GlassPrefs.isEnabledVolumeDialog(it) }, 20f)
+    }
+
+    private fun hookQuickSettingsBackground(lpparam: XC_LoadPackage.LoadPackageParam) {
+        val clazz = XposedHelpers.findClassIfExists(QS_CONTAINER_CLASS, lpparam.classLoader)
+        if (clazz == null) {
+            XposedBridge.log("GlassXposed: QS background target class not found")
+            return
+        }
+
+        try {
+            XposedHelpers.findAndHookMethod(clazz, "addQSContent", object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    val container = param.thisObject as? View ?: return
+                    val backgroundId = container.resources.getIdentifier(
+                        "quick_settings_background", "id", SYSTEMUI_PACKAGE
+                    )
+                    if (backgroundId == 0) {
+                        XposedBridge.log("GlassXposed: quick_settings_background resource ID missing")
+                        return
+                    }
+
+                    val backgroundView = container.findViewById<View>(backgroundId)
+                    if (backgroundView == null) {
+                        XposedBridge.log("GlassXposed: quick_settings_background View missing")
+                        return
+                    }
+
+                    val prefs = GlassPrefs.read()
+                    val drawable = backgroundView.background?.mutate()
+                    if (drawable == null) {
+                        XposedBridge.log("GlassXposed: QS background drawable missing")
+                        return
+                    }
+
+                    val alpha = if (GlassPrefs.isEnabledQsPanel(prefs)) {
+                        (255 - GlassPrefs.tintAlpha(prefs).toInt().coerceIn(0, 255))
+                    } else {
+                        255
+                    }
+                    drawable.alpha = alpha
+                    backgroundView.background = drawable
+                    XposedBridge.log("GlassXposed: QS background isolated; drawable alpha=$alpha")
+                }
+            })
+            XposedBridge.log("GlassXposed: QS background hook mapped to ${clazz.name}.addQSContent")
+        } catch (t: Throwable) {
+            XposedBridge.log("GlassXposed: QS background hook failed: $t")
+        }
     }
 
     private fun hookViewClass(
