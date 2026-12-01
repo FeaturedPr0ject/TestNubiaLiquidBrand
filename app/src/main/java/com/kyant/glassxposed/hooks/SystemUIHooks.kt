@@ -40,6 +40,7 @@ object SystemUIHooks {
     private val attachRegistered = WeakHashMap<View, Boolean>()
     private val layoutListeners = WeakHashMap<View, View.OnLayoutChangeListener>()
     private val skippedEffectLogs = WeakHashMap<View, Boolean>()
+    private val qsLayoutListeners = WeakHashMap<View, View.OnLayoutChangeListener>()
 
     fun install(lpparam: XC_LoadPackage.LoadPackageParam) {
         if (lpparam.packageName != SYSTEMUI_PACKAGE) return
@@ -101,11 +102,7 @@ object SystemUIHooks {
                             return
                         }
 
-                        WindowBlurDiagnostics.inspectWhenAttached(backgroundView)
-                        XposedBridge.log(
-                            "GlassXposed: QS addQSContent invoked; isolated background found " +
-                                "(${backgroundView.javaClass.name}), size=${backgroundView.width}x${backgroundView.height}"
-                        )
+                        watchQuickSettingsBackground(backgroundView)
                     }
                 }
             )
@@ -114,6 +111,44 @@ object SystemUIHooks {
             )
         } catch (t: Throwable) {
             XposedBridge.log("GlassXposed: QS background hook failed: $t")
+        }
+    }
+
+    private fun watchQuickSettingsBackground(backgroundView: View) {
+        val listener = View.OnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+            if (view.width > 0 && view.height > 0) {
+                synchronized(stateLock) {
+                    val registered = qsLayoutListeners.remove(view)
+                    if (registered != null) view.removeOnLayoutChangeListener(registered)
+                }
+                WindowBlurDiagnostics.inspectWhenAttached(view)
+                XposedBridge.log(
+                    "GlassXposed: QS background laid out; isolated background " +
+                        "(${view.javaClass.name}), size=${view.width}x${view.height}"
+                )
+            }
+        }
+
+        synchronized(stateLock) {
+            if (qsLayoutListeners.containsKey(backgroundView)) return
+            qsLayoutListeners[backgroundView] = listener
+        }
+
+        if (backgroundView.width > 0 && backgroundView.height > 0) {
+            synchronized(stateLock) {
+                qsLayoutListeners.remove(backgroundView)
+            }
+            WindowBlurDiagnostics.inspectWhenAttached(backgroundView)
+            XposedBridge.log(
+                "GlassXposed: QS background already laid out; isolated background " +
+                    "(${backgroundView.javaClass.name}), size=${backgroundView.width}x${backgroundView.height}"
+            )
+        } else {
+            backgroundView.addOnLayoutChangeListener(listener)
+            XposedBridge.log(
+                "GlassXposed: QS background found; waiting for layout " +
+                    "(${backgroundView.javaClass.name}), initialSize=${backgroundView.width}x${backgroundView.height}"
+            )
         }
     }
 
